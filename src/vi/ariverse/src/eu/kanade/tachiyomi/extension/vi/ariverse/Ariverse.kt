@@ -9,11 +9,12 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
+import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
 import keiyoushi.utils.array
 import keiyoushi.utils.get
 import keiyoushi.utils.getLocalStorage
@@ -84,7 +85,7 @@ abstract class Ariverse :
             .addQueryParameter("limit", "50")
             .addQueryParameter("period", "week")
             .build()
-        val result = client.get(url).parseAs<HotStoryListResponse>()
+        val result = client.get(url, Fetch.XHR).parseAs<HotStoryListResponse>()
 
         val mangas = result.data.map { createManga(it) }
 
@@ -116,7 +117,7 @@ abstract class Ariverse :
             .addQueryParameter("per_page", "50")
             .addQueryParameter("page", page.toString())
             .build()
-        val result = client.get(url).parseAs<StoryListResponse>()
+        val result = client.get(url, Fetch.XHR).parseAs<StoryListResponse>()
         return parseMangaPage(result)
     }
 
@@ -160,7 +161,7 @@ abstract class Ariverse :
             }
         }.build()
 
-        val result = client.get(url).parseAs<StoryListResponse>()
+        val result = client.get(url, Fetch.XHR).parseAs<StoryListResponse>()
         return parseMangaPage(result)
     }
 
@@ -176,7 +177,7 @@ abstract class Ariverse :
         loadAuthToken()
         val slug = url.pathSegments.lastOrNull() ?: return null
 
-        val story = client.get("$apiUrl/stories/$slug")
+        val story = client.get("$apiUrl/stories/$slug", Fetch.DOCUMENT)
             .parseAs<StoryDetailResponse>().data
 
         return SManga.create().apply {
@@ -196,7 +197,7 @@ abstract class Ariverse :
 
     override val supportsFilterFetching get() = true
 
-    override suspend fun fetchFilterData(): JsonElement = client.get("$apiUrl/genres").parseAs<JsonElement>()
+    override suspend fun fetchFilterData(): JsonElement = client.get("$apiUrl/genres", Fetch.XHR).parseAs<JsonElement>()
 
     override fun getFilterList(data: JsonElement?): FilterList {
         val genres = data["data"]?.array
@@ -242,7 +243,7 @@ abstract class Ariverse :
         coroutineScope {
             val mangaDeferred = if (fetchDetails) {
                 async {
-                    val story = client.get("$apiUrl/stories/$slug")
+                    val story = client.get("$apiUrl/stories/$slug", Fetch.DOCUMENT)
                         .parseAs<StoryDetailResponse>().data
 
                     SManga.create().apply {
@@ -265,7 +266,7 @@ abstract class Ariverse :
 
             val chaptersDeferred = if (fetchChapters) {
                 async {
-                    val chapterData = client.get("$apiUrl/stories/$slug/chapters")
+                    val chapterData = client.get("$apiUrl/stories/$slug/chapters", Fetch.DOCUMENT)
                         .parseAs<ChapterListResponse>().data
 
                     chapterData.chapters
@@ -301,7 +302,7 @@ abstract class Ariverse :
         val storySlug = parts.getOrElse(2) { "" }
         val chapterSlug = parts.getOrElse(3) { "" }
         val url = "$apiUrl/stories/$storySlug/chapters/$chapterSlug".toHttpUrl()
-        val chapterDetail = client.get(url).parseAs<ChapterDetailResponse>().data
+        val chapterDetail = client.get(url, Fetch.XHR).parseAs<ChapterDetailResponse>().data
 
         if (chapterDetail.contentLocked) {
             throw Exception(loginWebviewMessage)
@@ -325,7 +326,7 @@ abstract class Ariverse :
     override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> {
         val slug = manga.url.substringAfterLast("/")
         val genreSlug = manga.memo["genreSlug"]?.string
-            ?: client.get("$apiUrl/stories/$slug")
+            ?: client.get("$apiUrl/stories/$slug", Fetch.DOCUMENT)
                 .parseAs<StoryDetailResponse>().data.genres?.firstOrNull()?.slug
             ?: return emptyList()
 
@@ -336,6 +337,7 @@ abstract class Ariverse :
                 .addQueryParameter("per_page", "12")
                 .addQueryParameter("page", "1")
                 .build(),
+            Fetch.XHR,
         ).parseAs<StoryListResponse>()
 
         return result.data

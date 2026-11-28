@@ -5,12 +5,13 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
-import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
+import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonElement
@@ -31,11 +32,11 @@ abstract class KamiComic : KeiSource() {
 
     // ============================== Popular ===============================
 
-    override suspend fun getPopularManga(page: Int): MangasPage = parseMangaListPage(client.get("$baseUrl/bang-xep-hang-truyen/page/$page/").asJsoup())
+    override suspend fun getPopularManga(page: Int): MangasPage = parseMangaListPage(client.get("$baseUrl/bang-xep-hang-truyen/page/$page/", Fetch.DOCUMENT).asJsoup())
 
     // =============================== Latest ===============================
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = parseMangaListPage(client.get("$baseUrl/moi-cap-nhat/page/$page/").asJsoup())
+    override suspend fun getLatestUpdates(page: Int): MangasPage = parseMangaListPage(client.get("$baseUrl/moi-cap-nhat/page/$page/", Fetch.DOCUMENT).asJsoup())
 
     // =============================== Search ===============================
 
@@ -44,12 +45,12 @@ abstract class KamiComic : KeiSource() {
             val url = (if (page == 1) baseUrl else "$baseUrl/page/$page/").toHttpUrl().newBuilder()
                 .addQueryParameter("s", query)
                 .build()
-            return parseMangaListPage(client.get(url).asJsoup())
+            return parseMangaListPage(client.get(url, Fetch.DOCUMENT).asJsoup())
         }
 
         val selectedGenre = filters.firstInstanceOrNull<GenreFilter>()?.selectedSlug()
         if (selectedGenre != null) {
-            return parseMangaListPage(client.get("$baseUrl/the-loai/$selectedGenre/page/$page/").asJsoup())
+            return parseMangaListPage(client.get("$baseUrl/the-loai/$selectedGenre/page/$page/", Fetch.DOCUMENT).asJsoup())
         }
 
         return getLatestUpdates(page)
@@ -57,7 +58,7 @@ abstract class KamiComic : KeiSource() {
 
     override val supportsFilterFetching get() = true
 
-    override suspend fun fetchFilterData(): JsonElement = client.get("$baseUrl/the-loai/").asJsoup()
+    override suspend fun fetchFilterData(): JsonElement = client.get("$baseUrl/the-loai/", Fetch.DOCUMENT).asJsoup()
         .select("main a[href*=/the-loai/]:has(h2)")
         .mapNotNull { link ->
             val genreUrl = link.absUrl("href").toHttpUrl()
@@ -109,7 +110,7 @@ abstract class KamiComic : KeiSource() {
         val manga = SManga.create().apply {
             setUrlWithoutDomain("/truyen/$slug/")
         }
-        return fetchMangaUpdate(manga, emptyList(), true, false).manga
+        return fetchMangaUpdate(manga, emptyList(), true, false).manga()
     }
 
     override suspend fun fetchMangaUpdate(
@@ -135,7 +136,7 @@ abstract class KamiComic : KeiSource() {
             .addQueryParameter("slug", slug)
             .addQueryParameter("_embed", "wp:featuredmedia,wp:term")
             .build()
-        val mangaList = client.get(url).parseAs<List<WpManga>>()
+        val mangaList = client.get(url, Fetch.XHR).parseAs<List<WpManga>>()
         val wpManga = mangaList.first()
 
         return SManga.create().apply {
@@ -171,7 +172,7 @@ abstract class KamiComic : KeiSource() {
 
     private suspend fun loadChapterList(manga: SManga): List<SChapter> = coroutineScope {
         val mangaUrl = "$baseUrl${manga.url}".removeSuffix("/")
-        val document = client.get(mangaUrl).asJsoup()
+        val document = client.get(mangaUrl, Fetch.DOCUMENT).asJsoup()
         val chapters = parseChapters(document)
 
         // Handle multi-page chapter lists
@@ -185,7 +186,7 @@ abstract class KamiComic : KeiSource() {
             .map { page ->
                 async {
                     val pageUrl = "$mangaUrl/chuong/page/$page/"
-                    parseChapters(client.get(pageUrl).asJsoup())
+                    parseChapters(client.get(pageUrl, Fetch.DOCUMENT).asJsoup())
                 }
             }
             .awaitAll()
@@ -234,7 +235,7 @@ abstract class KamiComic : KeiSource() {
     override val supportsRelatedMangas get() = true
 
     override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> {
-        val document = client.get("$baseUrl${manga.url}").asJsoup()
+        val document = client.get("$baseUrl${manga.url}", Fetch.DOCUMENT).asJsoup()
         val relatedSection = document.select("h2")
             .firstOrNull { it.text() == "Truyện liên quan" }
             ?.parent()
@@ -255,7 +256,7 @@ abstract class KamiComic : KeiSource() {
     // =============================== Pages ================================
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val document = client.get("$baseUrl${chapter.url}").asJsoup()
+        val document = client.get("$baseUrl${chapter.url}", Fetch.DOCUMENT).asJsoup()
 
         if (document.selectFirst("#chapter-content .lock-card, #chapter-content #unlock-chapter, #chapter-content #xu-lock") != null) {
             return emptyList()

@@ -5,12 +5,13 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
-import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
+import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.utils.asJsoup
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.toJsonElement
 import kotlinx.serialization.json.JsonElement
@@ -82,7 +83,7 @@ abstract class NhentaiClub : KeiSource() {
             .addQueryParameter("page", page.toString())
             .build()
 
-        val result = client.get(url).parseAs<AdvancedSearchResponse>()
+        val result = client.get(url, Fetch.XHR).parseAs<AdvancedSearchResponse>()
         val mangas = result.data.map { it.toSManga(imageUrl) }
 
         return MangasPage(mangas, page * pageSize < result.total)
@@ -97,7 +98,7 @@ abstract class NhentaiClub : KeiSource() {
         }?.takeIf { it.all(Char::isDigit) } ?: return null
 
         val manga = SManga.create().apply { setUrlWithoutDomain("/g/$mangaId") }
-        return fetchMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = true).manga
+        return fetchMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = true).manga()
     }
 
     // ======================== Details + Chapters ==========================
@@ -109,7 +110,7 @@ abstract class NhentaiClub : KeiSource() {
         fetchChapters: Boolean,
     ): SMangaUpdate {
         val mangaId = manga.id()
-        val data = client.get("$apiUrl/comic/get/$mangaId").parseAs<MangaDetailsDto>()
+        val data = client.get("$apiUrl/comic/get/$mangaId", Fetch.XHR).parseAs<MangaDetailsDto>()
 
         return SMangaUpdate(
             manga = data.toSManga(manga.url, imageUrl),
@@ -124,7 +125,7 @@ abstract class NhentaiClub : KeiSource() {
         val mangaId = url.pathSegments.getOrNull(1) ?: return emptyList()
         val chapterName = url.pathSegments.getOrNull(2) ?: return emptyList()
         val pageCount = url.queryParameter("pages")?.toIntOrNull()
-            ?: client.get("$apiUrl/comic/get/$mangaId")
+            ?: client.get("$apiUrl/comic/get/$mangaId", Fetch.DOCUMENT)
                 .parseAs<MangaDetailsDto>()
                 .pageCount(chapterName)
             ?: return emptyList()
@@ -142,12 +143,12 @@ abstract class NhentaiClub : KeiSource() {
     override val supportsFilterFetching get() = true
 
     override suspend fun fetchFilterData(): JsonElement {
-        val document = client.get("$baseUrl/advanced").asJsoup()
+        val document = client.get("$baseUrl/advanced", Fetch.DOCUMENT).asJsoup()
         var genres = emptyList<GenreOption>()
 
         for (scriptElement in document.select("script[src*=_next/static/chunks/]")) {
             val scriptUrl = scriptElement.absUrl("src").takeIf(String::isNotEmpty) ?: continue
-            val script = client.get(scriptUrl).use { it.body.string() }
+            val script = client.get(scriptUrl, Fetch.DOCUMENT).use { it.body.string() }
             genres = genreRegex.findAll(script)
                 .map { match -> GenreOption(match.groupValues[1], match.groupValues[2]) }
                 .distinctBy { it.slug }
@@ -166,7 +167,7 @@ abstract class NhentaiClub : KeiSource() {
 
     override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> {
         val mangaId = manga.id()
-        return client.get("$apiUrl/comic/moreLikeThis/$mangaId")
+        return client.get("$apiUrl/comic/moreLikeThis/$mangaId", Fetch.DOCUMENT)
             .parseAs<List<MangaDto>>()
             .map { it.toSManga(imageUrl) }
     }

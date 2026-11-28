@@ -5,11 +5,11 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.runWebView
@@ -109,7 +109,7 @@ abstract class MeTruyen18 : KeiSource() {
             setUrlWithoutDomain("/truyen/$slug")
         }
 
-        return fetchMangaUpdate(manga, emptyList(), true, false).manga.apply {
+        return fetchMangaUpdate(manga, emptyList(), true, false).manga().apply {
             initialized = true
         }
     }

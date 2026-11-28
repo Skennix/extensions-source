@@ -5,12 +5,13 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
-import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
+import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.SMangaUpdate
+import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.int
 import keiyoushi.utils.long
@@ -52,7 +53,7 @@ abstract class CManga : KeiSource() {
             .addQueryParameter("limit", pageSize.toString())
             .addQueryParameter("page", page.toString())
             .build()
-        return parseMangaPage(client.get(url))
+        return parseMangaPage(client.get(url, Fetch.DOCUMENT))
     }
 
     // ============================== Latest ================================
@@ -66,7 +67,7 @@ abstract class CManga : KeiSource() {
             .addQueryParameter("limit", pageSize.toString())
             .addQueryParameter("page", page.toString())
             .build()
-        return parseMangaPage(client.get(url))
+        return parseMangaPage(client.get(url, Fetch.DOCUMENT))
     }
 
     // ============================== Search ================================
@@ -75,7 +76,7 @@ abstract class CManga : KeiSource() {
 
     override suspend fun fetchFilterData(): JsonElement = coroutineScope {
         val genres = async {
-            client.get("$baseUrl/assets/json/album_tags_image.json")
+            client.get("$baseUrl/assets/json/album_tags_image.json", Fetch.XHR)
                 .parseAs<CMangaGenreResponse>()
                 .list
                 .mapNotNull { (value, genre) ->
@@ -85,7 +86,7 @@ abstract class CManga : KeiSource() {
         }
 
         val teams = async {
-            client.get("$baseUrl/api/team_list")
+            client.get("$baseUrl/api/team_list", Fetch.XHR)
                 .parseAs<CMangaTeamResponse>()
                 .data
                 .mapNotNull { team ->
@@ -135,7 +136,7 @@ abstract class CManga : KeiSource() {
             .addQueryParameter("num_chapter", minChapter)
             .build()
 
-        return parseMangaPage(client.get(url))
+        return parseMangaPage(client.get(url, Fetch.DOCUMENT))
     }
 
     private fun parseMangaPage(response: Response): MangasPage {
@@ -169,7 +170,7 @@ abstract class CManga : KeiSource() {
 
         val canonicalPath = when {
             url.pathSegments.any { it.startsWith("chapter-") } -> {
-                val document = client.get(url).asJsoup()
+                val document = client.get(url, Fetch.DOCUMENT).asJsoup()
                 document.selectFirst("a[href^=/album/][href~=-[0-9]+$]")?.attr("href")
             }
             extractAlbumId(url.encodedPath) != null -> url.encodedPath
@@ -177,7 +178,7 @@ abstract class CManga : KeiSource() {
         } ?: return null
 
         val manga = SManga.create().apply { setUrlWithoutDomain(canonicalPath) }
-        return fetchMangaUpdate(manga, emptyList(), true, false).manga
+        return fetchMangaUpdate(manga, emptyList(), true, false).manga()
     }
 
     private suspend fun findAlbumBySlug(slug: String?): SManga? {
@@ -196,7 +197,7 @@ abstract class CManga : KeiSource() {
             .addQueryParameter("num_chapter", "0")
             .build()
 
-        return client.get(url).parseAs<CMangaAlbumListResponse>()
+        return client.get(url, Fetch.XHR).parseAs<CMangaAlbumListResponse>()
             .data?.data
             .orEmpty()
             .mapNotNull(::toSManga)
@@ -215,7 +216,7 @@ abstract class CManga : KeiSource() {
     }
 
     private suspend fun getMangaDetails(manga: SManga): SManga {
-        val response = client.get("$baseUrl${manga.url}")
+        val response = client.get("$baseUrl${manga.url}", Fetch.DOCUMENT)
         val document = response.asJsoup()
         val albumId = extractAlbumId(manga.url)
         val apiInfo: CMangaAlbumInfo? = if (albumId != null) fetchAlbumInfo(albumId) else null
@@ -241,7 +242,7 @@ abstract class CManga : KeiSource() {
             .addQueryParameter("data", "info,data")
             .build()
 
-        val payload = client.get(url).parseAs<CMangaAlbumByIdResponse>()
+        val payload = client.get(url, Fetch.XHR).parseAs<CMangaAlbumByIdResponse>()
         return parseAlbumInfo(payload.data?.info)
     }
 
@@ -282,7 +283,7 @@ abstract class CManga : KeiSource() {
         val seenChapterIds = mutableSetOf<String>()
         val chapters = mutableListOf<SChapter>()
 
-        val firstPageItems = client.get(chapterListPageUrl(albumId, 1, albumSlug, version))
+        val firstPageItems = client.get(chapterListPageUrl(albumId, 1, albumSlug, version), Fetch.XHR)
             .parseAs<CMangaChapterListResponse>().data.orEmpty()
         chapters += toSChapterList(firstPageItems, albumSlug, seenChapterIds)
 
@@ -293,7 +294,7 @@ abstract class CManga : KeiSource() {
             val pageResults = (nextPage until nextPage + chapterFetchBatchSize)
                 .map { page ->
                     async {
-                        client.get(chapterListPageUrl(albumId, page, albumSlug, version))
+                        client.get(chapterListPageUrl(albumId, page, albumSlug, version), Fetch.XHR)
                             .parseAs<CMangaChapterListResponse>().data.orEmpty()
                     }
                 }
@@ -430,7 +431,7 @@ abstract class CManga : KeiSource() {
             .addQueryParameter("user_token", userSecurity.token ?: "")
             .build()
 
-        val payload = client.get(url).parseAs<CMangaChapterImageResponse>()
+        val payload = client.get(url, Fetch.XHR).parseAs<CMangaChapterImageResponse>()
         val imageData = payload.data ?: return emptyList()
         if (imageData.status != 1) {
             throw Exception(loginWebviewMessage)

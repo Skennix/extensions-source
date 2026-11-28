@@ -6,9 +6,10 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.util.asJsoup
 import keiyoushi.annotation.Source
+import keiyoushi.network.Fetch
 import keiyoushi.network.get
+import keiyoushi.utils.asJsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.time.format.DateTimeFormatter
@@ -82,7 +83,7 @@ abstract class NetTruyenTV : WPComics() {
     override fun popularMangaNextPageSelector() = "a.next.page-numbers"
 
     override suspend fun getPopularManga(page: Int): MangasPage = parseMangaPage(
-        client.get(listUrl(baseUrl, page)),
+        client.get(listUrl(baseUrl, page), Fetch.DOCUMENT),
         popularMangaSelector(),
         ::popularMangaFromElement,
     )
@@ -115,7 +116,7 @@ abstract class NetTruyenTV : WPComics() {
         val base = if (genre != null) "$baseUrl/$searchPath/$genre" else baseUrl
 
         val result = parseMangaPage(
-            client.get(listUrl(base, page)),
+            client.get(listUrl(base, page), Fetch.DOCUMENT),
             searchMangaSelector(),
             ::searchMangaFromElement,
         )
@@ -169,14 +170,14 @@ abstract class NetTruyenTV : WPComics() {
      * vì vậy phải giữ nguyên URL bọc mà iframe đưa ra, đừng bóc tham số `linkimage` ra dùng.
      */
     override suspend fun getPageList(chapter: SChapter): List<Page> {
-        val document = client.get(getChapterUrl(chapter)).asJsoup()
+        val document = client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
 
         val frameUrl = document.selectFirst("div.reading-detail iframe[src]")
             ?.absUrl("src")
             ?.takeIf { it.isNotBlank() }
 
         // Không có iframe thì đọc thẳng trang chương — đường lui phòng khi site đổi cách bày ảnh.
-        val pageDocument = if (frameUrl == null) document else client.get(frameUrl).asJsoup()
+        val pageDocument = if (frameUrl == null) document else client.get(frameUrl, Fetch.DOCUMENT).asJsoup()
 
         return pageDocument.select(pageListSelector)
             .mapNotNull { imageOrNull(it) }
