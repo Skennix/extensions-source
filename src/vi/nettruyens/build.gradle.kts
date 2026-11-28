@@ -14,7 +14,7 @@ keiyoushi {
     source {
         lang = "vi"
         baseUrl {
-            custom("https://nettruyen16s.com")
+            custom("https://nettruyen17s.com")
         }
     }
 }

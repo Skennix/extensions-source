@@ -13,7 +13,7 @@ keiyoushi {
     source {
         lang = "vi"
         baseUrl {
-            custom("https://www.hentaivnx.com")
+            custom("https://www.hentaivnx.live")
         }
     }
 

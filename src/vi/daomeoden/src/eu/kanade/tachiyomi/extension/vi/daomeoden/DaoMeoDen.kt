@@ -101,7 +101,9 @@ abstract class DaoMeoDen : KeiSource() {
 
     // ============================== Details ===============================
 
+    // Url cu (site PHP) la `/truyen-tranh/<slug>-<id>-0.html`, url moi la `/truyen-tranh/<slug>-<id>`; id giu nguyen.
     private fun mangaId(manga: SManga): Int? = manga.url
+        .removeSuffix("-0.html")
         .substringAfterLast('-')
         .toIntOrNull()
 

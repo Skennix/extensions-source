@@ -14,7 +14,7 @@ keiyoushi {
         name = "Dưa Leo Truyện"
         lang = "vi"
         baseUrl {
-            custom("https://dualeotruyengf.com")
+            custom("https://dualeotruyentj.com")
         }
     }
 

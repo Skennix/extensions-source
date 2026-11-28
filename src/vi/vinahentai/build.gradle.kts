@@ -13,7 +13,7 @@ keiyoushi {
     source {
         lang = "vi"
         baseUrl {
-            custom("https://vinahentai.best")
+            custom("https://vinahentai.work")
         }
     }
 
