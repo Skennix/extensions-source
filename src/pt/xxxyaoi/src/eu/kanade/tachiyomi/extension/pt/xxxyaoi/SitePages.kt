@@ -14,10 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
 import org.jsoup.nodes.Document
 import java.io.IOException
-import java.io.SequenceInputStream
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -26,11 +24,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-internal class SiteRead(val document: PageDocument, val imageHeaders: Map<String, Map<String, String>>)
+internal class SiteRead(
+    val document: PageDocument,
+    val imageHeaders: Map<String, Map<String, String>>,
+)
 
 internal class SitePages(
     private val baseUrl: () -> String,
-    private val client: OkHttpClient,
     private val userAgent: () -> String,
 ) {
 
@@ -60,7 +60,7 @@ internal class SitePages(
         val read = "(${asset("world.js")})(\"$bridge\", (${asset("page.js")})((${asset(readScript)})($args)))"
         val script = if (carrySession) "(${asset("session.js")})(${readerSession.toJsonString()}), $read" else read
         var checkSince: TimeMark? = null
-        var shown = false
+        var shownAt: TimeMark? = null
         val posts = CopyOnWriteArrayList<String>()
         val imageHeaders = ConcurrentHashMap<String, Map<String, String>>()
 
@@ -78,12 +78,10 @@ internal class SitePages(
                         request.isForMainFrame -> posts.clear()
                         request.method == "POST" && requestHost == host -> posts += request.url.toString()
                     }
-                    if (requestHost == host && request.url.path.orEmpty().contains(IMAGE_PATH)) {
+                    if (requestHost == host && request.url.path.orEmpty().contains(ReaderList.IMAGE_PATH)) {
                         imageHeaders[request.url.toString()] = request.requestHeaders.filterKeys { it.startsWith("X-", ignoreCase = true) }
-                        proxyRequest(request, client)?.apply { data = data?.let { SequenceInputStream(it, (request.url.toString().encodeToByteArray() + 0).inputStream()) } }
-                    } else {
-                        null
                     }
+                    null
                 }
                 onReceivedError { request, error ->
                     if (request.isForMainFrame) reject(IOException(error.description.toString()))
@@ -92,14 +90,16 @@ internal class SitePages(
                     val snapshot = message.parseAs<PageRead>()
                     if (snapshot.check) {
                         val since = checkSince ?: TimeSource.Monotonic.markNow().also { checkSince = it }
-                        if (!shown) shown = showToUser(TURNSTILE_AREA)
-                        if (!shown && since.elapsedNow() > CHECK_WAIT) return@webMessageBridge reject(IOException(SOLVE_IN_WEBVIEW))
+                        if (shownAt.let { it == null || it.elapsedNow() > REMEASURE_AFTER }) {
+                            shownAt = if (showToUser(CHECK_AREA)) TimeSource.Monotonic.markNow() else null
+                        }
+                        if (shownAt == null && since.elapsedNow() > CHECK_WAIT) return@webMessageBridge reject(IOException(SOLVE_IN_WEBVIEW))
                         return@webMessageBridge reply.postMessage("")
                     }
                     checkSince = null
-                    if (shown) {
+                    if (shownAt != null) {
                         hideFromUser()
-                        shown = false
+                        shownAt = null
                     }
                     when {
                         snapshot.status != null -> reject(snapshot.title?.ifBlank { null }?.let { IOException("$it (HTTP ${snapshot.status})") } ?: HttpException(snapshot.status))
@@ -139,7 +139,9 @@ internal class SitePages(
     companion object {
         const val SOLVE_IN_WEBVIEW = "Abra o WebView para passar pela verificação do site"
 
-        private const val IMAGE_PATH = "/WP-manga/data/"
+        private const val CHECK_AREA = "div:has(> * > div > input[name=\"cf-turnstile-response\"]), $TURNSTILE_AREA"
+
+        private val REMEASURE_AFTER = 1.seconds
 
         private val TIMEOUT = 2.minutes
 

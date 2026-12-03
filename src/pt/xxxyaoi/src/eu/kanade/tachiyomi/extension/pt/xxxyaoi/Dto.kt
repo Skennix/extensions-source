@@ -19,7 +19,8 @@ class PageDocument(
     val url: String,
     val html: String,
     val session: Map<String, String> = emptyMap(),
-    val pages: List<String> = emptyList(),
+    val lists: List<String> = emptyList(),
+    val pageUrl: String?,
     val reload: Boolean = false,
 )
 
