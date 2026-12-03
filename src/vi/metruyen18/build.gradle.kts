@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "MeTruyen18"
-    versionCode = 68
+    versionCode = 69
     contentWarning = ContentWarning.NSFW
     libVersion = "1.6"
 
@@ -19,7 +19,10 @@ keiyoushi {
             // Do 2026-11-20: damconuong.win khong toi duoc (000), damconuong.tech 200 -> dua len dau (cung
             // site, cung nen tang voi extension damconuong).
             // Do 2026-11-28: damconuong.help la dich redirect hien hanh (xem extension damconuong).
+            // Do 2026-12-03: damconuong.help/.tech/.win/metruyen18.vip deu redirect sang damconuong.cafe
+            // (vao truc tiep khong can VPN) nen dua len dau.
             mirrors(
+                "https://damconuong.cafe",
                 "https://damconuong.help",
                 "https://damconuong.tech",
                 "https://damconuong.win",

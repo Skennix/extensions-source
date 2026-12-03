@@ -20,6 +20,7 @@ import keiyoushi.utils.getLocalStorage
 import keiyoushi.utils.getPreferences
 import keiyoushi.utils.parseAs
 import keiyoushi.utils.runWebView
+import keiyoushi.utils.toJsonString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -201,7 +202,9 @@ abstract class GocTruyenTranhVui :
         val url = chapter.url
         val slug = url.substringAfter("/truyen/").substringBefore("/chuong-")
         val numberChapter = url.substringAfter("/chuong-").substringBefore("#")
-        val script = javaClass.getResource("/assets/reader.js")!!.readText()
+        // Suwayomi (KCEF) chỉ gọi lại evaluateJs khi script là MỘT dòng; reader.js nhiều dòng ⇒ "Timed out waiting for WebView".
+        // eval("<chuỗi JSON>") giữ nguyên ngữ nghĩa nhưng đi vào KCEF như một dòng.
+        val script = "eval(" + javaClass.getResource("/assets/reader.js")!!.readText().toJsonString() + ")"
         val imageUrls = runWebView(timeout = 30.seconds) {
             userAgent = headers["User-Agent"]!!
 
