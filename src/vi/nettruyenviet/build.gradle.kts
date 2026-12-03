@@ -6,7 +6,7 @@ plugins {
 
 keiyoushi {
     name = "NetTruyenViet (unoriginal)"
-    versionCode = 4
+    versionCode = 5
     contentWarning = ContentWarning.SAFE
     libVersion = "1.6"
     theme = "wpcomics"
@@ -14,7 +14,9 @@ keiyoushi {
     source {
         lang = "vi"
         baseUrl {
-            custom("https://nettruyenviet10.com")
+            // Do 2026-12-03: nettruyenviet10.com redirect sang nettruyen.gg (ISP chan), nettruyen.gg redirect sang
+            // hinettruyen.com (vao truc tiep duoc) nen dung hinettruyen.com lam goc.
+            custom("https://hinettruyen.com")
         }
     }
 

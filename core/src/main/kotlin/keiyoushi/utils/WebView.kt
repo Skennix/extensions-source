@@ -682,13 +682,15 @@ private class ScopeWebViewClient(
 ) : WebViewClient() {
 
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-        if (scope.destroyed || url in scope.refreshPages) return
+        // Suwayomi (KCEF) có lúc truyền url = null; ConcurrentHashMap ném NPE với khoá null ⇒ mọi hook onPageStarted/
+        // onPageFinished không bao giờ chạy ⇒ "Timed out waiting for WebView". Kiểm null trước (vá cục bộ 2026-12-03).
+        if (scope.destroyed || (url != null && url in scope.refreshPages)) return
         url?.toHttpUrlOrNull()?.host?.let { scope.pageHost = it }
         scope.pageStartedHooks.forEach { it(url.orEmpty()) }
     }
 
     override fun onPageFinished(view: WebView?, url: String?) {
-        if (scope.destroyed || scope.refreshPages.remove(url)) return
+        if (scope.destroyed || (url != null && scope.refreshPages.remove(url))) return
         scope.pageFinishedHooks.forEach { it(url.orEmpty()) }
     }
 
